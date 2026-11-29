@@ -196,7 +196,8 @@ def main() -> int:
     build.add_argument("--payload", action="append", default=[], help="Bundled name or trusted local directory, in application order")
     build.add_argument("--allow-vendor-updates", action="store_true", help="Permit manufacturer installation; every build blocks it in both images by default")
     build.add_argument("--inputs", type=Path, help="Private JSON object mapping payload IDs to inputs")
-    build.add_argument("--ssh-public-key", type=Path, help="Public login key for the explicitly selected ssh payload")
+    build.add_argument("--ssh-public-key", type=Path, action="append",
+                       help="Public login key file for the explicitly selected ssh payload; repeat for several keys")
     build.add_argument("--ssh-password", action="store_true", help="Prompt privately for the ssh payload login password")
     build.add_argument("--ssh-password-file", type=Path, help="Read ssh login password from a private file")
     build.add_argument("--output", type=Path, required=True)
@@ -346,7 +347,8 @@ def main() -> int:
                 if not isinstance(ssh, dict):
                     raise ValueError("SSH inputs must be an object")
                 if args.ssh_public_key:
-                    ssh["public_key"] = str(args.ssh_public_key.expanduser().resolve())
+                    paths = [str(path.expanduser().resolve()) for path in args.ssh_public_key]
+                    ssh["public_key"] = paths[0] if len(paths) == 1 else paths
                 if args.ssh_password_file:
                     ssh["password_file"] = str(args.ssh_password_file.expanduser().resolve())
                 if args.ssh_password:

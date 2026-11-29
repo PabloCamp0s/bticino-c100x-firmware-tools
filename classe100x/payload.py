@@ -24,16 +24,32 @@ class Context:
         value = self.inputs.get(name)
         if not isinstance(value, str):
             raise FirmwareError("Payload requires a file input")
+        return self._resolve(value)
+
+    def input_paths(self, name: str, limit: int) -> list[Path]:
+        """Resolve a file input given as one path or a nonempty, bounded list of paths."""
+        value = self.inputs.get(name)
+        values = [value] if isinstance(value, str) else value
+        if (not isinstance(values, list) or not values or len(values) > limit
+                or not all(isinstance(v, str) for v in values)):
+            raise FirmwareError("Payload requires a file input or a list of file inputs")
+        return [self._resolve(v) for v in values]
+
+    def _resolve(self, value: str) -> Path:
         path = Path(value).expanduser()
         if not path.is_absolute():
             path = Path(self.data["input_base"]) / path
         return path.resolve()
 
-    def input_bytes(self, name: str, limit=1024 * 1024) -> bytes:
-        with regular_file(self.input_path(name)) as source:
+    def file_bytes(self, path: Path, limit=1024 * 1024) -> bytes:
+        with regular_file(path) as source:
             data = source.read(limit + 1)
         if len(data) > limit:
             raise FirmwareError("Payload input exceeds its size limit")
+        return data
+
+    def input_bytes(self, name: str, limit=1024 * 1024) -> bytes:
+        data = self.file_bytes(self.input_path(name), limit)
         if name in ("password_file", "private_key_file"):
             remember_secret(data.rstrip(b"\r\n"))
         return data

@@ -60,6 +60,10 @@ Supply the `.pub` file to the builder; keep the matching private key on your Mac
 Ed25519 is unsupported by the stock SSH server. Legacy RSA login keys require
 `-o PubkeyAcceptedAlgorithms=+ssh-rsa` when connecting.
 
+To authorize several login keys, repeat `--ssh-public-key`, or supply a file with
+one key per line (blank lines and `#` comments are ignored). Up to 16 distinct keys
+are installed; duplicates are dropped and key comments are not carried into the image.
+
 Each SSH build creates one new host identity shared by main and recovery
 and persistent across reboots. Both images receive the same owner login settings;
 recovery retains its own vendor accounts. MQTT/custom payloads remain main-only.

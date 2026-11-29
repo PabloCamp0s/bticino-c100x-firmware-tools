@@ -438,8 +438,12 @@ class BuilderTests(unittest.TestCase):
         key = self.root / "login"
         status, _, _ = run_tool([keygen, "-q", "-t", "ecdsa", "-b", "256", "-N", "", "-f", str(key)])
         self.assertEqual(status, 0)
+        second = self.root / "second"
+        status, _, _ = run_tool([keygen, "-q", "-t", "ecdsa", "-b", "256", "-N", "", "-f", str(second)])
+        self.assertEqual(status, 0)
         password = "synthetic-password-never-report"
         for mode, values in (("key", {"public_key": str(key) + ".pub"}),
+                             ("keys", {"public_key": [str(key) + ".pub", str(second) + ".pub"]}),
                              ("password", {"password": password}),
                              ("both", {"password": password, "public_key": str(key) + ".pub"})):
             with self.subTest(mode=mode):
@@ -450,7 +454,11 @@ class BuilderTests(unittest.TestCase):
                     for index, name in enumerate((firmware.MAIN_FILES[0], firmware.RECOVERY_FILES[0])):
                         image = self.root / f"checked-{index}.ext4"
                         image.write_bytes(gzip.decompress((package.directory / name).read_bytes()))
-                        keys.append(Ext4(image, self.tools["debugfs"], self.tools["e2fsck"]).read("/etc/dropbear/classe100x_ecdsa_host_key"))
+                        checked = Ext4(image, self.tools["debugfs"], self.tools["e2fsck"])
+                        keys.append(checked.read("/etc/dropbear/classe100x_ecdsa_host_key"))
+                        if mode == "keys":
+                            self.assertEqual(checked.read("/home/root/.ssh/authorized_keys"), b"".join(
+                                b" ".join(Path(str(k) + ".pub").read_bytes().split()[:2]) + b"\n" for k in (key, second)))
                     self.assertEqual(keys[0], keys[1])
                 self.assertNotIn(password, json.dumps(result))
                 self.assertNotIn(key.with_suffix(".pub").read_text().split()[1], json.dumps(result))

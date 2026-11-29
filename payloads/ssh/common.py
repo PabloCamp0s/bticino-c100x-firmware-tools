@@ -57,11 +57,11 @@ BOOT_LINKS = {
 }
 
 
-def public_key(data: bytes) -> tuple[bytes, str]:
-    lines = [line.strip() for line in data.splitlines() if line.strip()]
-    if len(lines) != 1:
-        raise FirmwareError("Supply exactly one OpenSSH public key")
-    parts = lines[0].split()
+MAX_PUBLIC_KEYS = 16
+
+
+def _normalized_key(line: bytes) -> tuple[bytes, str]:
+    parts = line.split()
     if len(parts) < 2 or parts[0] not in (b"ecdsa-sha2-nistp256", b"ssh-rsa"):
         raise FirmwareError("Stock Dropbear requires an ECDSA P-256 or legacy RSA public key")
     try:
@@ -83,6 +83,29 @@ def public_key(data: bytes) -> tuple[bytes, str]:
         raise FirmwareError("Malformed SSH public key") from None
     # Comments and authorized_keys options are deliberately not carried into the image.
     return b" ".join(parts[:2]) + b"\n", parts[0].decode()
+
+
+def public_keys(data: bytes) -> list[tuple[bytes, str]]:
+    """Validate one or more OpenSSH public keys, one per line, in first-seen order."""
+    keys = []
+    for line in data.splitlines():
+        line = line.strip()
+        if line and not line.startswith(b"#"):
+            key = _normalized_key(line)
+            if key not in keys:
+                keys.append(key)
+    if not keys:
+        raise FirmwareError("Supply at least one OpenSSH public key")
+    if len(keys) > MAX_PUBLIC_KEYS:
+        raise FirmwareError(f"Supply at most {MAX_PUBLIC_KEYS} OpenSSH public keys")
+    return keys
+
+
+def public_key(data: bytes) -> tuple[bytes, str]:
+    lines = [line.strip() for line in data.splitlines() if line.strip()]
+    if len(lines) != 1:
+        raise FirmwareError("Supply exactly one OpenSSH public key")
+    return _normalized_key(lines[0])
 
 
 def digest(data: bytes) -> str:
