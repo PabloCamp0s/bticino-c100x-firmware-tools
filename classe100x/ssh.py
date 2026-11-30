@@ -43,7 +43,7 @@ def supplementary_groups(name, gid):
 
     macOS caps setgroups() at 16 entries while directory-service accounts often
     belong to more, which makes subprocess reject the full list. The primary group
-    is always kept; dropping surplus groups only narrows the child's access.
+    is always kept. Omitting surplus groups can change group-dependent access.
     """
     groups = list(dict.fromkeys([gid, *os.getgrouplist(name, gid)]))
     try:
