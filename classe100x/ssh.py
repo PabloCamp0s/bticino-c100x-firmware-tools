@@ -38,6 +38,21 @@ class HostIdentityError(SSHError):
     """An identity mismatch is fatal even during a read-only reconnect wait."""
 
 
+def supplementary_groups(name, gid):
+    """Groups for a privilege-dropped child, within the kernel's setgroups() limit.
+
+    macOS caps setgroups() at 16 entries while directory-service accounts often
+    belong to more, which makes subprocess reject the full list. The primary group
+    is always kept; dropping surplus groups only narrows the child's access.
+    """
+    groups = list(dict.fromkeys([gid, *os.getgrouplist(name, gid)]))
+    try:
+        limit = os.sysconf("SC_NGROUPS_MAX")
+    except (ValueError, OSError):
+        limit = -1
+    return groups[:limit] if limit > 0 else groups
+
+
 def _invoking_user():
     try:
         if os.geteuid() == 0:
@@ -252,7 +267,7 @@ class SSHConnection:
             privileges = {}
             if os.geteuid() == 0:
                 privileges = dict(user=self.uid, group=self.gid,
-                                  extra_groups=os.getgrouplist(self._account.pw_name, self.gid))
+                                  extra_groups=supplementary_groups(self._account.pw_name, self.gid))
             process = subprocess.Popen(self._command(command, known_hosts, timeout),
                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE, env=self._environment(),
