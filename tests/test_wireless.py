@@ -391,6 +391,17 @@ while True: time.sleep(1)
         self.assertTrue(all(p.poll() is not None for p in children))
         self.assertFalse(directory.exists())
 
+    def test_forward_thread_start_failure_cleans_up_workspace(self):
+        tunnel = wireless.Tunnel(wireless.Credentials("root2", password="private-password"), "192.0.2.1", OLD)
+        self.addCleanup(SSHConnection.close, tunnel)
+        with patch("threading.Thread.start", side_effect=RuntimeError("cannot start worker")), \
+                self.assertRaisesRegex(RuntimeError, "cannot start worker"), tunnel:
+            directory = tunnel._directory
+            tunnel.start()
+        self.assertFalse(directory.exists())
+        self.assertIsNone(tunnel._broker)
+        self.assertIsNone(tunnel._password)
+
     def test_stuck_forward_thread_still_removes_workspace_and_password_broker(self):
         t = wireless.Tunnel(wireless.Credentials("root2", password="private-password"), "192.0.2.1", OLD)
         t.open()

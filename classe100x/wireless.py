@@ -284,7 +284,7 @@ class Tunnel(SSHConnection):
             except ProcessLookupError:
                 pass
         stuck = False
-        if self.thread is not None:
+        if self.thread is not None and self.thread.is_alive():
             self.thread.join(5)
             stuck = self.thread.is_alive()
         # Discard the password, its broker socket and the private workspace even when

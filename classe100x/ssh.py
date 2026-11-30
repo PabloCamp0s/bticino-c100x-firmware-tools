@@ -101,9 +101,12 @@ class SSHConnection:
         self.close()
 
     def open(self):
+        # A late forward worker must not see the directory cleared by close()
+        # after it has already checked _closed and then create a replacement.
+        directory = self._directory
         if self._closed:
             raise SSHError("SSH connection is closed")
-        if self._directory is not None:
+        if directory is not None:
             return self
         try:
             if not os.access("/usr/bin/ssh", os.X_OK):
