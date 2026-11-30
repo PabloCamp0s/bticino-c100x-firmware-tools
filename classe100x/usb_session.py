@@ -14,6 +14,7 @@ import time
 
 from .resources import child_command
 from .diagnostics import TEXT_LIMIT, details, text, tool_error
+from .usb_storage import c100x_usb_devices
 
 
 class USBError(OSError):
@@ -29,8 +30,7 @@ def native_usb_interface():
             raise tool_error(USBError("Could not inspect native USB networking"), "ioreg", result.returncode, result.stderr)
         if not result.stdout.strip():
             return None
-        devices = [node for node in plistlib.loads(result.stdout)
-                   if node.get("idVendor") == 0x1da4 and node.get("idProduct") == 0x0056]
+        devices = c100x_usb_devices(plistlib.loads(result.stdout))
     except (subprocess.TimeoutExpired, ValueError, TypeError, plistlib.InvalidFileException) as exc:
         raise USBError("Could not inspect native USB networking") from exc
     if len(devices) > 1:
