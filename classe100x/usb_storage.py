@@ -9,6 +9,26 @@ import time
 from .diagnostics import format_failure, tool_error
 
 
+def c100x_usb_devices(nodes):
+    """C100X device nodes anywhere in an `ioreg -a -r -c IOUSBHostDevice` listing.
+
+    With -r, ioreg returns only the outermost matching devices; a C100X attached
+    through a USB hub, dock or monitor appears among the hub's descendants.
+    """
+    found = []
+
+    def visit(node):
+        if node.get("idVendor") == 0x1da4 and node.get("idProduct") == 0x0056:
+            found.append(node)
+            return
+        for child in node.get("IORegistryEntryChildren", []):
+            visit(child)
+
+    for node in nodes:
+        visit(node)
+    return found
+
+
 def unmount_usb_storage(*, warn=lambda text: print(text, file=sys.stderr)):
     """Ordinary unmount only, with a total 10-second budget; never eject USB."""
     if sys.platform != "darwin":
@@ -30,8 +50,7 @@ def unmount_usb_storage(*, warn=lambda text: print(text, file=sys.stderr)):
         data = run(["/usr/sbin/ioreg", "-a", "-l", "-r", "-c", "IOUSBHostDevice"])
         if not data.strip():
             return None
-        devices = [node for node in plistlib.loads(data)
-                   if node.get("idVendor") == 0x1da4 and node.get("idProduct") == 0x0056]
+        devices = c100x_usb_devices(plistlib.loads(data))
         if not devices:
             return None
         if len(devices) != 1:

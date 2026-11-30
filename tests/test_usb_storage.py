@@ -40,6 +40,15 @@ class USBStorageTests(unittest.TestCase):
         self.assertEqual(self.warnings, [])
         self.assertTrue(all(0 < call.kwargs["timeout"] <= 5 for call in self.run.call_args_list))
 
+    def test_device_behind_usb_hub_is_found(self):
+        hub = {"idVendor": 0x2109, "idProduct": 0x2813,
+               "IORegistryEntryChildren": [{"IORegistryEntryChildren": [device()]}]}
+        self.responses([hub], listing(), [hub], {})
+        self.unmount()
+        self.assertEqual(self.run.call_args_list[-1].args[0],
+                         ["/usr/sbin/diskutil", "unmountDisk", "/dev/disk7"])
+        self.assertEqual(self.warnings, [])
+
     def test_discovery_requests_child_properties_for_whole_disk_mount(self):
         def run(command, **kwargs):
             if command[0] == "/usr/sbin/ioreg":

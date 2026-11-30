@@ -193,6 +193,23 @@ class NativeRecoveryUSBTests(unittest.TestCase):
             with self.assertRaises(USBError):
                 native_usb_interface()
 
+    def test_interface_found_behind_usb_hub(self):
+        # `ioreg -r -c IOUSBHostDevice` lists only outermost devices; behind a hub
+        # the C100X is a descendant of the hub node (observed with a VIA Labs hub).
+        ethernet = {"IOObjectClass": "IOSkywalkLegacyEthernetInterface", "BSD Name": "en13"}
+        usb = {"idVendor": 0x1da4, "idProduct": 0x0056,
+               "IORegistryEntryChildren": [{"IORegistryEntryChildren": [ethernet]}]}
+        hub = {"idVendor": 0x2109, "idProduct": 0x2813, "IORegistryEntryChildren": [
+            {"IORegistryEntryName": "AppleUSB20Hub", "IORegistryEntryChildren": [
+                {"IORegistryEntryName": "AppleUSB20HubPort", "IORegistryEntryChildren": [usb]}]}]}
+        with patch("classe100x.usb_session.subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = plistlib.dumps([{"idVendor": 0x2109, "idProduct": 0x0813}, hub])
+            self.assertEqual(native_usb_interface(), "en13")
+            run.return_value.stdout = plistlib.dumps([hub, usb])
+            with self.assertRaisesRegex(USBError, "only one"):
+                native_usb_interface()
+
     def test_native_route_cannot_fall_back_to_lan(self):
         configured = subprocess.CompletedProcess([], 0, "inet 192.168.129.2 netmask 0xfffffffc")
         for interface in ("en7", "en0"):
