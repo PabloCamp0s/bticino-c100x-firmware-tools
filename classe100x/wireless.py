@@ -20,7 +20,7 @@ import time
 from .firmware import FirmwareError, regular_file
 from .host import run_tool
 from .diagnostics import tool_error
-from .ssh import SSHConnection, SSHError, HostIdentityError, _invoking_user
+from .ssh import SSHConnection, SSHError, HostIdentityError, _invoking_user, supplementary_groups
 from .wireless_image import facts, pipe_tool, public_identity
 from .source_profiles import (UPDATE_EXECUTABLES, HostKeyPolicy, describe_mismatch, matching_profiles,
                               target_profile)
@@ -47,7 +47,7 @@ class Credentials:
         c = self.connection("127.0.0.1", None)
         privileges = {}
         if os.geteuid() == 0:
-            privileges = dict(user=c.uid, group=c.gid, extra_groups=os.getgrouplist(c._account.pw_name, c.gid))
+            privileges = dict(user=c.uid, group=c.gid, extra_groups=supplementary_groups(c._account.pw_name, c.gid))
         expected = None
         if self.key is not None:
             sidecar = Path(str(self.key) + ".pub")

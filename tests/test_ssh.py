@@ -265,6 +265,20 @@ class SSHPrivilegeTests(unittest.TestCase):
                 connection = SSHConnection("root2")
                 self.assertEqual((connection.uid, connection.gid), (501, 20))
 
+    def test_supplementary_groups_respect_setgroups_limit(self):
+        from classe100x.ssh import supplementary_groups
+        # macOS accounts can exceed the 16-entry setgroups() limit; subprocess then
+        # rejects the list with "too many extra_groups".
+        with patch("classe100x.ssh.os.getgrouplist", return_value=[12, 20, *range(100, 115), 12]), \
+                patch("classe100x.ssh.os.sysconf", return_value=16):
+            groups = supplementary_groups("ordinary", 20)
+        self.assertEqual(len(groups), 16)
+        self.assertEqual(groups[:2], [20, 12])
+        self.assertEqual(len(set(groups)), 16)
+        with patch("classe100x.ssh.os.getgrouplist", return_value=[20, 12]), \
+                patch("classe100x.ssh.os.sysconf", side_effect=ValueError):
+            self.assertEqual(supplementary_groups("ordinary", 20), [20, 12])
+
     def test_spawn_drops_uid_gid_and_supplementary_groups(self):
         account = pwd.struct_passwd(("ordinary", "x", 501, 20, "", "/Users/ordinary", "/bin/sh"))
         with tempfile.TemporaryDirectory() as directory, \
