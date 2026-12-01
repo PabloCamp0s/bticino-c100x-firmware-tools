@@ -9,12 +9,12 @@ import struct
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from classe100x import __main__ as cli
 from classe100x.firmware import FirmwareError
 from classe100x.payload import Context
-from classe100x.wireless_image import facts, public_identities
+from classe100x.wireless_image import check_authorized_keys, facts
 
 
 def ecdsa(marker):
@@ -38,6 +38,11 @@ class PublicKeysTests(unittest.TestCase):
                 + ecdsa(1) + b" duplicate-with-other-comment\n")
         self.assertEqual(SSH["public_keys"](data), [(ecdsa(1) + b"\n", "ecdsa-sha2-nistp256"),
                                                      (rsa(2) + b"\n", "ssh-rsa")])
+        # Alternate unused Base64 padding bits encode the same RSA blob.
+        key = rsa(2, modulus_bytes=255)
+        self.assertTrue(key.endswith(b"Ag=="))
+        alternate = key[:-4] + b"Ah=="
+        self.assertEqual(SSH["public_keys"](key + b"\n" + alternate), [(key + b"\n", "ssh-rsa")])
 
     def test_empty_unsupported_malformed_or_excessive_input_is_rejected(self):
         for data in (b"", b"\n# only a comment\n", ecdsa(1) + b"\nssh-ed25519 AAAA\n",
@@ -47,15 +52,24 @@ class PublicKeysTests(unittest.TestCase):
                 SSH["public_keys"](data)
         self.assertEqual(len(SSH["public_keys"](b"\n".join(ecdsa(i) for i in range(SSH["MAX_PUBLIC_KEYS"])))),
                          SSH["MAX_PUBLIC_KEYS"])
+        with self.assertRaisesRegex(FirmwareError, "too long for stock Dropbear"):
+            SSH["public_keys"](rsa(1, modulus_bytes=3200))
 
     def test_single_key_helper_keeps_its_exactly_one_contract(self):
         self.assertEqual(SSH["public_key"](ecdsa(1) + b" comment\n"), (ecdsa(1) + b"\n", "ecdsa-sha2-nistp256"))
         with self.assertRaises(FirmwareError):
             SSH["public_key"](ecdsa(1) + b"\n" + ecdsa(2) + b"\n")
 
-    def test_destination_identities_cover_every_authorized_key(self):
-        self.assertEqual(public_identities(ecdsa(1) + b"\n" + rsa(2) + b"\n"),
-                         {ecdsa(1).decode(), rsa(2).decode()})
+    def test_destination_matches_any_readable_authorized_key(self):
+        credentials = Mock()
+        credentials.public_keys.return_value = {rsa(2).decode()}
+        key_line = (rsa(2) + b" #").ljust(4199, b"x")
+        check_authorized_keys(ecdsa(1) + b"\n" + key_line + b"\n", credentials)
+        overlong = key_line + b"x\n"
+        with self.assertRaisesRegex(FirmwareError, "does not authorize"):
+            check_authorized_keys(ecdsa(1) + b"\n" + overlong, credentials)
+        check_authorized_keys(overlong + rsa(2) + b"\n", credentials)
+        self.assertEqual(SSH["public_keys"](overlong), [(rsa(2) + b"\n", "ssh-rsa")])
 
 
 class InputPathsTests(unittest.TestCase):

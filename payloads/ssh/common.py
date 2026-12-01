@@ -59,8 +59,10 @@ BOOT_LINKS = {
 
 MAX_PUBLIC_KEYS = 16
 PUBLIC_KEY_FILE_LIMIT = 16 * 1024
-# Each distinct key can occupy a whole input file without a trailing newline.
-AUTHORIZED_KEYS_LIMIT = MAX_PUBLIC_KEYS * (PUBLIC_KEY_FILE_LIMIT + 1)
+# Dropbear 2017.75 buf_getline discards a line once its 4200-byte buffer
+# fills before a terminator. At most 4199 bytes plus our newline fit.
+DROPBEAR_LINE_BUFFER = 4200
+AUTHORIZED_KEYS_LIMIT = MAX_PUBLIC_KEYS * DROPBEAR_LINE_BUFFER
 
 
 def _normalized_key(line: bytes) -> tuple[bytes, str]:
@@ -68,7 +70,8 @@ def _normalized_key(line: bytes) -> tuple[bytes, str]:
     if len(parts) < 2 or parts[0] not in (b"ecdsa-sha2-nistp256", b"ssh-rsa"):
         raise FirmwareError("Stock Dropbear requires an ECDSA P-256 or legacy RSA public key")
     try:
-        encoded = base64.b64decode(parts[1], validate=True)
+        blob = base64.b64decode(parts[1], validate=True)
+        encoded = blob
         fields = []
         while encoded:
             length = struct.unpack_from(">I", encoded)[0]
@@ -85,21 +88,25 @@ def _normalized_key(line: bytes) -> tuple[bytes, str]:
     except (ValueError, struct.error):
         raise FirmwareError("Malformed SSH public key") from None
     # Comments and authorized_keys options are deliberately not carried into the image.
-    return b" ".join(parts[:2]) + b"\n", parts[0].decode()
+    return parts[0] + b" " + base64.b64encode(blob) + b"\n", parts[0].decode()
 
 
-def public_keys(data: bytes) -> list[tuple[bytes, str]]:
-    """Validate one or more OpenSSH public keys, one per line, in first-seen order."""
+def public_keys(data: bytes, *, installed=False) -> list[tuple[bytes, str]]:
+    """Normalize builder inputs, or read the usable keys from an installed file."""
     keys = []
     for line in data.splitlines():
+        if installed and len(line) >= DROPBEAR_LINE_BUFFER:
+            continue
         line = line.strip()
         if line and not line.startswith(b"#"):
             key = _normalized_key(line)
+            if len(key[0]) > DROPBEAR_LINE_BUFFER:  # Includes the emitted newline.
+                raise FirmwareError("SSH public key is too long for stock Dropbear")
             if key not in keys:
                 keys.append(key)
                 if len(keys) > MAX_PUBLIC_KEYS:
                     raise FirmwareError(f"Supply at most {MAX_PUBLIC_KEYS} OpenSSH public keys")
-    if not keys:
+    if not keys and not installed:
         raise FirmwareError("Supply at least one OpenSSH public key")
     return keys
 

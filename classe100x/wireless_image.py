@@ -33,8 +33,10 @@ def public_identity(data):
     return facts("ssh")["public_key"](data)[0].decode().strip()
 
 
-def public_identities(data):
-    return {key.decode().strip() for key, _ in facts("ssh")["public_keys"](data)}
+def check_authorized_keys(data, credentials):
+    keys = facts("ssh")["public_keys"](data, installed=True)
+    if not keys or credentials.public_keys().isdisjoint(key.decode().strip() for key, _ in keys):
+        raise FirmwareError("Destination does not authorize the selected login key/agent")
 
 
 def pipe_tool(arguments, *, secret=None, env=None, **privileges):
@@ -150,8 +152,8 @@ def inspect_image(image, environment, directory, credentials, tools):
         if config != b"PASSWORD_AUTH=1\n":
             raise FirmwareError("Destination password authentication is disabled")
         check_password(credentials.password, records["/etc/shadow"][0].split(b":")[1], tools["openssl"])
-    elif not authorized or not public_identities(authorized) & credentials.public_keys():
-        raise FirmwareError("Destination does not authorize the selected login key/agent")
+    else:
+        check_authorized_keys(authorized, credentials)
     host = image.read(ssh["HOST_KEY"], limit=16384)
     image.require_file(ssh["HOST_KEY"], host, mode=0o600)
     keyfile = directory / "host-key"
