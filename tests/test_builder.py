@@ -438,8 +438,19 @@ class BuilderTests(unittest.TestCase):
         key = self.root / "login"
         status, _, _ = run_tool([keygen, "-q", "-t", "ecdsa", "-b", "256", "-N", "", "-f", str(key)])
         self.assertEqual(status, 0)
+        from test_ssh_keys import rsa
+        from classe100x.wireless_image import inspect_image
+        # More than 16 input files, but only 12 distinct keys. Each file fits
+        # the 16 KiB input bound; the installed list crosses that boundary.
+        lines = [rsa(i, modulus_bytes=1024) + b"\n" for i in range(1, 13)]
+        paths = []
+        for i, line in enumerate(lines + lines[:5]):
+            path = self.root / f"rsa-{i}.pub"
+            path.write_bytes(line)
+            paths.append(str(path))
         password = "synthetic-password-never-report"
         for mode, values in (("key", {"public_key": str(key) + ".pub"}),
+                             ("keys", {"public_key": paths}),
                              ("password", {"password": password}),
                              ("both", {"password": password, "public_key": str(key) + ".pub"})):
             with self.subTest(mode=mode):
@@ -450,7 +461,15 @@ class BuilderTests(unittest.TestCase):
                     for index, name in enumerate((firmware.MAIN_FILES[0], firmware.RECOVERY_FILES[0])):
                         image = self.root / f"checked-{index}.ext4"
                         image.write_bytes(gzip.decompress((package.directory / name).read_bytes()))
-                        keys.append(Ext4(image, self.tools["debugfs"], self.tools["e2fsck"]).read("/etc/dropbear/classe100x_ecdsa_host_key"))
+                        checked = Ext4(image, self.tools["debugfs"], self.tools["e2fsck"])
+                        keys.append(checked.read("/etc/dropbear/classe100x_ecdsa_host_key"))
+                        if mode == "keys":
+                            self.assertEqual(checked.read("/home/root/.ssh/authorized_keys"), b"".join(lines))
+                            # Admission must reach credential matching even for the combined list.
+                            with patch("classe100x.wireless_image.ASSETS", self.root), \
+                                    self.assertRaisesRegex(FirmwareError, "does not authorize"):
+                                inspect_image(checked, ("main", "recovery")[index], self.root,
+                                              SimpleNamespace(user="root2", password=None, public_keys=set), {})
                     self.assertEqual(keys[0], keys[1])
                 self.assertNotIn(password, json.dumps(result))
                 self.assertNotIn(key.with_suffix(".pub").read_text().split()[1], json.dumps(result))
@@ -482,7 +501,6 @@ class BuilderTests(unittest.TestCase):
 
         # Admission must reject the same defect in either externally composed image,
         # even if its daemon bytes still match and a build report claims success.
-        from classe100x.wireless_image import inspect_image
         for index, environment in enumerate(("main", "recovery")):
             image = Ext4(self.root / f"checked-{index}.ext4", self.tools["debugfs"], self.tools["e2fsck"])
             for path, mode, uid in (("/usr/sbin/dropbearmulti", "0100644", 0),

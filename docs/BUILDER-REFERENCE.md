@@ -293,6 +293,9 @@ accepts an object keyed by payload ID:
 }
 ```
 
+The ssh `public_key` input is one file path or a list of paths; each file may
+contain several keys, one per line, up to 16 distinct keys in total.
+
 The `binary-service` example packages a supplied ARM ELF32 binary, prepared
 configuration and `/bin/sh` init script under `/usr/bin/image-service`,
 `/etc/image-service.conf`, `/etc/init.d/image-service`, and a runlevel-5 symlink.

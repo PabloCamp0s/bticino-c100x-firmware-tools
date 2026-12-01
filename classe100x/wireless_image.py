@@ -33,6 +33,12 @@ def public_identity(data):
     return facts("ssh")["public_key"](data)[0].decode().strip()
 
 
+def check_authorized_keys(data, credentials):
+    keys = facts("ssh")["public_keys"](data, installed=True)
+    if not keys or credentials.public_keys().isdisjoint(key.decode().strip() for key, _ in keys):
+        raise FirmwareError("Destination does not authorize the selected login key/agent")
+
+
 def pipe_tool(arguments, *, secret=None, env=None, **privileges):
     """Small bounded-output local credential utilities. Never spool password stdin."""
     remember_secret(secret)
@@ -139,15 +145,15 @@ def inspect_image(image, environment, directory, credentials, tools):
     if config not in (b"PASSWORD_AUTH=0\n", b"PASSWORD_AUTH=1\n"):
         raise FirmwareError("Unsupported destination authentication configuration")
     image.require_file(ssh["CONFIG"], config, mode=0o644)
-    authorized = image.read("/home/root/.ssh/authorized_keys", limit=16384)
+    authorized = image.read("/home/root/.ssh/authorized_keys", limit=ssh["AUTHORIZED_KEYS_LIMIT"])
     for path in ("/home/root/.ssh/authorized_keys", "/etc/dropbear/authorized_keys"):
         image.require_file(path, authorized, mode=0o600)
     if credentials.password is not None:
         if config != b"PASSWORD_AUTH=1\n":
             raise FirmwareError("Destination password authentication is disabled")
         check_password(credentials.password, records["/etc/shadow"][0].split(b":")[1], tools["openssl"])
-    elif not authorized or public_identity(authorized) not in credentials.public_keys():
-        raise FirmwareError("Destination does not authorize the selected login key/agent")
+    else:
+        check_authorized_keys(authorized, credentials)
     host = image.read(ssh["HOST_KEY"], limit=16384)
     image.require_file(ssh["HOST_KEY"], host, mode=0o600)
     keyfile = directory / "host-key"

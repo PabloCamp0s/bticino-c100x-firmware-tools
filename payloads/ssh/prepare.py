@@ -8,7 +8,7 @@ from classe100x.firmware import FirmwareError
 from classe100x.host import find_tool, run_tool
 from classe100x.payload import Context
 from classe100x.diagnostics import tool_error
-from common import BOOT_LINKS, CONFIG, HOST_KEY, SERVICE, public_key, stock_hashes
+from common import BOOT_LINKS, CONFIG, HOST_KEY, MAX_PUBLIC_KEYS, PUBLIC_KEY_FILE_LIMIT, SERVICE, public_keys, stock_hashes
 
 c = Context()
 if set(c.inputs) - {"public_key", "password", "password_file", "dropbearkey", "openssl"}:
@@ -23,9 +23,14 @@ if "password_file" in c.inputs:
 if password is not None and (not isinstance(password, str) or not password or len(password.encode()) > 512
                              or any(ch in password for ch in "\x00\r\n")):
     raise FirmwareError("SSH password must be nonempty, bounded and single-line")
-key, key_type = (b"", None)
+keys = []
 if "public_key" in c.inputs:
-    key, key_type = public_key(c.input_bytes("public_key", 16384))
+    # One file input, or a list of them; each file may hold several keys.
+    for path in c.input_paths("public_key"):
+        keys += [k for k in public_keys(c.file_bytes(path, PUBLIC_KEY_FILE_LIMIT)) if k not in keys]
+        if len(keys) > MAX_PUBLIC_KEYS:
+            raise FirmwareError(f"Supply at most {MAX_PUBLIC_KEYS} OpenSSH public keys")
+key = b"".join(line for line, _ in keys)
 if not key and password is None:
     raise FirmwareError("SSH requires a public key, password, or both")
 
@@ -86,4 +91,4 @@ if shared is not None:
     (shared / "host_key").write_bytes(hostkey.read_bytes())
     (shared / "host_key").chmod(0o600)
 c.write("expected.json", json.dumps({"password_enabled": password is not None,
-                                    "public_key_type": key_type}).encode())
+                                    "public_key_types": [kind for _, kind in keys]}).encode())
