@@ -268,6 +268,16 @@ class WirelessTests(unittest.TestCase):
                 scan.return_value = {UNKNOWN}
                 self.assertEqual(trust.enroll("192.0.2.1", confirm), UNKNOWN)
 
+    def test_indented_revocation_blocks_an_ordinary_match(self):
+        known = self.root / ".ssh/known_hosts"
+        known.parent.mkdir()
+        known.write_text(f"intercom.local {OLD}\n  @revoked intercom.local {OLD}\n")
+        with wireless.Trust("intercom.local", parent=self.root / "trust") as trust:
+            trust.account = SimpleNamespace(pw_dir=str(self.root))
+            with patch.object(wireless, "scan_keys", return_value={OLD}), \
+                    self.assertRaisesRegex(HostIdentityError, "Marked SSH trust entries"):
+                trust.enroll("192.0.2.1", self.fail)
+
     def test_unsupported_known_hosts_key_type_is_a_changed_identity(self):
         # A reassigned address (or name) may carry another host's ed25519 entry. It is an
         # established identity that stock Dropbear can never present, not a key-format error.

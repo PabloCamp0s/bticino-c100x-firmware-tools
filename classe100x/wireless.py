@@ -167,7 +167,7 @@ class Trust:
                 _, out, _ = run_tool(["/usr/bin/ssh-keygen", "-F", host, "-f", str(known)], timeout=5, limit=65536)
                 for line in out.splitlines():
                     fields = line.split()
-                    if line.startswith(b"@"):
+                    if fields and fields[0].startswith(b"@"):
                         raise HostIdentityError("Marked SSH trust entries require explicit investigation")
                     if len(fields) >= 3 and not line.startswith(b"#"):
                         entry = b" ".join(fields[1:3])
