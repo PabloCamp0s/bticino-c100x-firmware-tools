@@ -8,7 +8,7 @@ from classe100x.firmware import FirmwareError
 from classe100x.host import find_tool, run_tool
 from classe100x.payload import Context
 from classe100x.diagnostics import tool_error
-from common import BOOT_LINKS, CONFIG, HOST_KEY, MAX_PUBLIC_KEYS, SERVICE, public_keys, stock_hashes
+from common import BOOT_LINKS, CONFIG, HOST_KEY, MAX_PUBLIC_KEYS, PUBLIC_KEY_FILE_LIMIT, SERVICE, public_keys, stock_hashes
 
 c = Context()
 if set(c.inputs) - {"public_key", "password", "password_file", "dropbearkey", "openssl"}:
@@ -26,10 +26,10 @@ if password is not None and (not isinstance(password, str) or not password or le
 keys = []
 if "public_key" in c.inputs:
     # One file input, or a list of them; each file may hold several keys.
-    for path in c.input_paths("public_key", MAX_PUBLIC_KEYS):
-        keys += [k for k in public_keys(c.file_bytes(path, 16384)) if k not in keys]
-    if len(keys) > MAX_PUBLIC_KEYS:
-        raise FirmwareError(f"Supply at most {MAX_PUBLIC_KEYS} OpenSSH public keys")
+    for path in c.input_paths("public_key"):
+        keys += [k for k in public_keys(c.file_bytes(path, PUBLIC_KEY_FILE_LIMIT)) if k not in keys]
+        if len(keys) > MAX_PUBLIC_KEYS:
+            raise FirmwareError(f"Supply at most {MAX_PUBLIC_KEYS} OpenSSH public keys")
 key = b"".join(line for line, _ in keys)
 if not key and password is None:
     raise FirmwareError("SSH requires a public key, password, or both")

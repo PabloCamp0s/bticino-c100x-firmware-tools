@@ -58,6 +58,9 @@ BOOT_LINKS = {
 
 
 MAX_PUBLIC_KEYS = 16
+PUBLIC_KEY_FILE_LIMIT = 16 * 1024
+# Each distinct key can occupy a whole input file without a trailing newline.
+AUTHORIZED_KEYS_LIMIT = MAX_PUBLIC_KEYS * (PUBLIC_KEY_FILE_LIMIT + 1)
 
 
 def _normalized_key(line: bytes) -> tuple[bytes, str]:
@@ -94,10 +97,10 @@ def public_keys(data: bytes) -> list[tuple[bytes, str]]:
             key = _normalized_key(line)
             if key not in keys:
                 keys.append(key)
+                if len(keys) > MAX_PUBLIC_KEYS:
+                    raise FirmwareError(f"Supply at most {MAX_PUBLIC_KEYS} OpenSSH public keys")
     if not keys:
         raise FirmwareError("Supply at least one OpenSSH public key")
-    if len(keys) > MAX_PUBLIC_KEYS:
-        raise FirmwareError(f"Supply at most {MAX_PUBLIC_KEYS} OpenSSH public keys")
     return keys
 
 

@@ -23,8 +23,8 @@ def ecdsa(marker):
     return fields[0] + b" " + base64.b64encode(blob)
 
 
-def rsa(marker):
-    fields = (b"ssh-rsa", b"\x01\x00\x01", bytes([marker]) * 256)
+def rsa(marker, modulus_bytes=256):
+    fields = (b"ssh-rsa", b"\x01\x00\x01", bytes([marker]) * modulus_bytes)
     blob = b"".join(struct.pack(">I", len(x)) + x for x in fields)
     return fields[0] + b" " + base64.b64encode(blob)
 
@@ -65,13 +65,13 @@ class InputPathsTests(unittest.TestCase):
         context.inputs = {"public_key": value}
         return context
 
-    def test_one_path_or_a_bounded_list_of_paths(self):
-        self.assertEqual(self.context("a.pub").input_paths("public_key", 2), [Path("/base/a.pub").resolve()])
-        self.assertEqual(self.context(["/x/a.pub", "b.pub"]).input_paths("public_key", 2),
+    def test_one_path_or_a_nonempty_list_of_paths(self):
+        self.assertEqual(self.context("a.pub").input_paths("public_key"), [Path("/base/a.pub").resolve()])
+        self.assertEqual(self.context(["/x/a.pub", "b.pub"]).input_paths("public_key"),
                          [Path("/x/a.pub").resolve(), Path("/base/b.pub").resolve()])
-        for value in ([], ["a", "b", "c"], ["a", 1], 3, None):
+        for value in ([], ["a", 1], 3, None):
             with self.subTest(value=value), self.assertRaises(FirmwareError):
-                self.context(value).input_paths("public_key", 2)
+                self.context(value).input_paths("public_key")
 
 
 class BuildCliTests(unittest.TestCase):

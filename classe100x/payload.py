@@ -26,11 +26,11 @@ class Context:
             raise FirmwareError("Payload requires a file input")
         return self._resolve(value)
 
-    def input_paths(self, name: str, limit: int) -> list[Path]:
-        """Resolve a file input given as one path or a nonempty, bounded list of paths."""
+    def input_paths(self, name: str) -> list[Path]:
+        """Resolve a file input given as one path or a nonempty list of paths."""
         value = self.inputs.get(name)
         values = [value] if isinstance(value, str) else value
-        if (not isinstance(values, list) or not values or len(values) > limit
+        if (not isinstance(values, list) or not values
                 or not all(isinstance(v, str) for v in values)):
             raise FirmwareError("Payload requires a file input or a list of file inputs")
         return [self._resolve(v) for v in values]

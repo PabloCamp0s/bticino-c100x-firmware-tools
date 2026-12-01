@@ -61,7 +61,8 @@ Ed25519 is unsupported by the stock SSH server. Legacy RSA login keys require
 `-o PubkeyAcceptedAlgorithms=+ssh-rsa` when connecting.
 
 To authorize several login keys, repeat `--ssh-public-key`, or supply a file with
-one key per line (blank lines and `#` comments are ignored). Up to 16 distinct keys
+one key per line (blank lines and `#` comments are ignored). Each input file may
+be up to 16 KiB. Up to 16 distinct keys
 are installed; duplicates are dropped and key comments are not carried into the image.
 
 Each SSH build creates one new host identity shared by main and recovery

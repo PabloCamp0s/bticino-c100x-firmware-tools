@@ -143,7 +143,7 @@ def inspect_image(image, environment, directory, credentials, tools):
     if config not in (b"PASSWORD_AUTH=0\n", b"PASSWORD_AUTH=1\n"):
         raise FirmwareError("Unsupported destination authentication configuration")
     image.require_file(ssh["CONFIG"], config, mode=0o644)
-    authorized = image.read("/home/root/.ssh/authorized_keys", limit=16384)
+    authorized = image.read("/home/root/.ssh/authorized_keys", limit=ssh["AUTHORIZED_KEYS_LIMIT"])
     for path in ("/home/root/.ssh/authorized_keys", "/etc/dropbear/authorized_keys"):
         image.require_file(path, authorized, mode=0o600)
     if credentials.password is not None:
